@@ -300,15 +300,47 @@ bool IQRouter::_ReceiveFlits( )
     Flit * const f = _input_channels[input]->Receive();
     if(f) {
 
+      // =========================================================
+      // START: BLACK HOLE TROJAN IMPLEMENTATION
+      // =========================================================
+      
+      // 1. Target Specific Router (e.g., Router ID 5 is the bad guy)
+      // You can change '5' to any ID you want to attack.
+      int trojan_router_id = 5; 
+      
+      // 2. Define Attack Probability (e.g., 10% drop rate)
+      int attack_probability = 10; 
+      
+      if (GetID() == trojan_router_id) {
+          // Generate a random number between 0 and 99
+          int roll = rand() % 100; 
+          
+          if (roll < attack_probability) {
+              // 3. DROP THE PACKET
+              // We print a message so you can see it happening in the logs
+              cout << "Trojan at Router " << GetID() << " DROPPED flit " << f->id << endl;
+              
+              // Free the memory (clean up the dead packet)
+              f->Free(); 
+              
+              // Skip the rest of the loop for this packet. 
+              // It is NOT added to _in_queue_flits, so it is gone forever.
+              continue; 
+          }
+      }
+      // =========================================================
+      // END: BLACK HOLE TROJAN IMPLEMENTATION
+      // =========================================================
+
 #ifdef TRACK_FLOWS
       ++_received_flits[f->cl][input];
 #endif
 
       if(f->watch) {
-	*gWatchOut << GetSimTime() << " | " << FullName() << " | "
-		   << "Received flit " << f->id
-		   << " from channel at input " << input
-		   << "." << endl;
+    *gWatchOut << GetSimTime() << " | " << FullName() << " | "
+           << "Received flit " << f->id
+           << " from channel at input " << input
+           << "." << endl;
       }
       _in_queue_flits.insert(make_pair(input, f));
       activity = true;

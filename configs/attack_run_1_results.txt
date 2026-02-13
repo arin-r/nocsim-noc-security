@@ -1,0 +1,36 @@
+Class 0:
+Packet latency average = 19.7754
+	minimum = 7
+	maximum = 54
+Network latency average = 19.6813
+	minimum = 7
+	maximum = 41
+Slowest packet = 19992
+Flit latency average = 19.6813
+	minimum = 7
+	maximum = 41
+Slowest flit = 21342
+Fragmentation average = 0
+	minimum = 0
+	maximum = 0
+Injected packet rate average = 0.199
+	minimum = 0.14 (at node 5)
+	maximum = 0.218 (at node 0)
+Accepted packet rate average = 0.1675
+	minimum = 0.102 (at node 1)
+	maximum = 0.207 (at node 4)
+Injected flit rate average = 0.199
+	minimum = 0.14 (at node 5)
+	maximum = 0.218 (at node 0)
+Accepted flit rate average= 0.1675
+	minimum = 0.102 (at node 1)
+	maximum = 0.207 (at node 4)
+Injected packet length average = 1
+Accepted packet length average = 1
+Total in-flight flits = 1534 (0 measured)
+latency change    = 0.00180804
+throughput change = 0.113246
+Average latency for class 0 exceeded 500 cycles. Aborting simulation.
+Too many sample periods needed to converge
+Simulation unstable, ending ...
+Total run time 0.449627
