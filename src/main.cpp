@@ -7,7 +7,7 @@
  Redistribution and use in source and binary forms, with or without
  modification, are permitted provided that the following conditions are met:
 
- Redistributions of source code must retain the above copyright notice, this 
+ Redistributions of source code must retain the above copyright notice, this
  list of conditions and the following disclaimer.
  Redistributions in binary form must reproduce the above copyright notice, this
  list of conditions and the following disclaimer in the documentation and/or
@@ -15,7 +15,7 @@
 
  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
  ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
- WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE 
+ WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
  ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
@@ -36,42 +36,36 @@
  */
 #include <sys/time.h>
 
-#include <string>
 #include <cstdlib>
-#include <iostream>
 #include <fstream>
+#include <iostream>
+#include <string>
 
-
-
-#include <sstream>
 #include "booksim.hpp"
+#include "booksim_config.hpp"
+#include "injection.hpp"
+#include "network.hpp"
+#include "power_module.hpp"
+#include "random_utils.hpp"
 #include "routefunc.hpp"
 #include "traffic.hpp"
-#include "booksim_config.hpp"
 #include "trafficmanager.hpp"
-#include "random_utils.hpp"
-#include "network.hpp"
-#include "injection.hpp"
-#include "power_module.hpp"
-
-
+#include <sstream>
 
 ///////////////////////////////////////////////////////////////////////////////
-//Global declarations
+// Global declarations
 //////////////////////
 
- /* the current traffic manager instance */
-TrafficManager * trafficManager = NULL;
+/* the current traffic manager instance */
+TrafficManager *trafficManager = NULL;
 
-int GetSimTime() {
-  return trafficManager->getTime();
-}
+int GetSimTime() { return trafficManager->getTime(); }
 
 class Stats;
-Stats * GetStats(const std::string & name) {
-  Stats* test =  trafficManager->getStats(name);
-  if(test == 0){
-    cout<<"warning statistics "<<name<<" not found"<<endl;
+Stats *GetStats(const std::string &name) {
+  Stats *test = trafficManager->getStats(name);
+  if (test == 0) {
+    cout << "warning statistics " << name << " not found" << endl;
   }
   return test;
 }
@@ -79,23 +73,26 @@ Stats * GetStats(const std::string & name) {
 /* printing activity factor*/
 bool gPrintActivity;
 
-int gK;//radix
-int gN;//dimension
-int gC;//concentration
+int gK; // radix
+int gN; // dimension
+int gC; // concentration
 
 int gNodes;
 
-//generate nocviewer trace
+// generate nocviewer trace
 bool gTrace;
 
-ostream * gWatchOut;
+ostream *gWatchOut;
 
-
+// =========================================================
+// BLACK HOLE DETECTION GLOBALS
+// =========================================================
+int g_dropped_packets = 0;
+bool g_alarm_active = false;
 
 /////////////////////////////////////////////////////////////////////////////
 
-bool Simulate( BookSimConfig const & config )
-{
+bool Simulate(BookSimConfig const &config) {
   vector<Network *> net;
 
   int subnets = config.GetInt("subnets");
@@ -106,37 +103,37 @@ bool Simulate( BookSimConfig const & config )
   for (int i = 0; i < subnets; ++i) {
     ostringstream name;
     name << "network_" << i;
-    net[i] = Network::New( config, name.str() );
+    net[i] = Network::New(config, name.str());
   }
 
   /*tcc and characterize are legacy
-   *not sure how to use them 
+   *not sure how to use them
    */
 
   assert(trafficManager == NULL);
-  trafficManager = TrafficManager::New( config, net ) ;
+  trafficManager = TrafficManager::New(config, net);
 
   /*Start the simulation run
    */
 
-  double total_time; /* Amount of time we've run */
+  double total_time;                   /* Amount of time we've run */
   struct timeval start_time, end_time; /* Time before/after user code */
   total_time = 0.0;
   gettimeofday(&start_time, NULL);
 
-  bool result = trafficManager->Run() ;
-
+  bool result = trafficManager->Run();
 
   gettimeofday(&end_time, NULL);
-  total_time = ((double)(end_time.tv_sec) + (double)(end_time.tv_usec)/1000000.0)
-            - ((double)(start_time.tv_sec) + (double)(start_time.tv_usec)/1000000.0);
+  total_time =
+      ((double)(end_time.tv_sec) + (double)(end_time.tv_usec) / 1000000.0) -
+      ((double)(start_time.tv_sec) + (double)(start_time.tv_usec) / 1000000.0);
 
-  cout<<"Total run time "<<total_time<<endl;
+  cout << "Total run time " << total_time << endl;
 
-  for (int i=0; i<subnets; ++i) {
+  for (int i = 0; i < subnets; ++i) {
 
-    ///Power analysis
-    if(config.GetInt("sim_power") > 0){
+    /// Power analysis
+    if (config.GetInt("sim_power") > 0) {
       Power_Module pnet(net[i], config);
       pnet.run();
     }
@@ -150,38 +147,33 @@ bool Simulate( BookSimConfig const & config )
   return result;
 }
 
-
-int main( int argc, char **argv )
-{
+int main(int argc, char **argv) {
 
   BookSimConfig config;
 
-
-  if ( !ParseArgs( &config, argc, argv ) ) {
+  if (!ParseArgs(&config, argc, argv)) {
     cerr << "Usage: " << argv[0] << " configfile... [param=value...]" << endl;
     return 0;
- } 
+  }
 
-  
   /*initialize routing, traffic, injection functions
    */
-  InitializeRoutingMap( config );
+  InitializeRoutingMap(config);
 
   gPrintActivity = (config.GetInt("print_activity") > 0);
   gTrace = (config.GetInt("viewer_trace") > 0);
-  
-  string watch_out_file = config.GetStr( "watch_out" );
-  if(watch_out_file == "") {
+
+  string watch_out_file = config.GetStr("watch_out");
+  if (watch_out_file == "") {
     gWatchOut = NULL;
-  } else if(watch_out_file == "-") {
+  } else if (watch_out_file == "-") {
     gWatchOut = &cout;
   } else {
     gWatchOut = new ofstream(watch_out_file.c_str());
   }
-  
 
   /*configure and run the simulator
    */
-  bool result = Simulate( config );
+  bool result = Simulate(config);
   return result ? -1 : 0;
 }
