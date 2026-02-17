@@ -21,3 +21,17 @@
 3. **Trade-off:** While throughput was restored, rerouting traffic caused localized congestion on alternative paths. This resulted in a latency spike for a small fraction (<1%) of packets ("Head-of-Line Blocking"), but the vast majority were delivered successfully at low latency (**~20 cycles**).
 
 **Conclusion:** The proposed defense effectively neutralizes the Black Hole attack without requiring complex hardware changes.
+
+## Limitations & Future Work
+
+### 1. The "Oracle" Assumption
+
+To isolate the mitigation logic, this simulation used a simplified **Oracle Detection Mechanism**. We assumed the network instantaneously identifies Router 5 as malicious once a global drop threshold is met, rather than having neighbors independently discover it.
+
+### 2. Next Steps: Distributed Detection
+
+To remove this global assumption and fully implement the research paper, the next phase will introduce **Dynamic Score-Based Localization**:
+
+* **Local Monitoring:** Routers will track missing acknowledgments from neighbors to build a local "Suspicion Score."
+* **Consensus:** Neighbors will exchange these scores to verify the threat.
+* **Autonomous Isolation:** Individual routers will mark specific ports as "Blocked" in their routing tables, transitioning the system from a global alarm to a distributed immune response.
