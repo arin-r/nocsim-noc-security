@@ -1895,7 +1895,7 @@ void trojan_avoidance_mesh(const Router *r, const Flit *f, int in_channel,
   int trojan_row = trojan_router_id / gK;
 
   // Path-aware routing: use XY unless the path crosses through the trojan,
-  // in which case use YX (vertical first, then horizontal) to go around it.
+  // in which case use YX with randomized smart deflection to go around it.
   int out_port;
 
   if (inject) {
@@ -1913,19 +1913,36 @@ void trojan_avoidance_mesh(const Router *r, const Flit *f, int in_channel,
     } else if (g_alarm_active &&
                path_crosses_trojan(cur_col, cur_row, dest_col, dest_row,
                                    trojan_col, trojan_row)) {
-      // YX routing: go vertical (Y) first, then horizontal (X)
-      if (cur_row != dest_row) {
-        out_port = (cur_row < dest_row) ? 2 : 3; // North or South
+      // === Randomized Evasive Maneuver ===
+      // Distribute avoidance traffic 50/50 across two dimension orderings
+      // (YX and XY) to prevent creating a single-path hotspot.
+      // Each packet keeps a consistent dimension order once assigned.
+      // f->intm stores the choice: 0 = YX (Y first), 1 = XY (X first).
+      if (f->intm < 0) {
+        f->intm = RandomInt(1); // Assign random dimension order on first use
+      }
+
+      if (f->intm == 0) {
+        // YX routing: go vertical (Y) first, then horizontal (X)
+        if (cur_row != dest_row) {
+          out_port = (cur_row < dest_row) ? 2 : 3; // North or South
+        } else {
+          out_port = (cur_col < dest_col) ? 0 : 1; // East or West
+        }
       } else {
-        out_port = (cur_col < dest_col) ? 0 : 1; // East or West
+        // XY routing: go horizontal (X) first, then vertical (Y)
+        if (cur_col != dest_col) {
+          out_port = (cur_col < dest_col) ? 0 : 1; // East or West
+        } else {
+          out_port = (cur_row < dest_row) ? 2 : 3; // North or South
+        }
       }
     } else {
-      // Standard XY routing: go horizontal (X) first, then vertical (Y)
+      // Standard XY routing
       out_port = dor_next_mesh(cur, dest);
     }
   }
 
-  // Step 3: Standard VC range logic (runs for both inject and non-inject)
   int vcBegin = 0, vcEnd = gNumVCs - 1;
   if (f->type == Flit::READ_REQUEST) {
     vcBegin = gReadReqBeginVC;
