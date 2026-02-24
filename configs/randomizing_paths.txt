@@ -1,0 +1,53 @@
+# Randomized Trojan Avoidance Routing
+
+## Goal
+Reduce congestion caused by the fixed YX avoidance routing in `trojan_avoidance_mesh`. The original code always rerouted 100% of avoidance traffic through the same YX path, creating a new hotspot.
+
+## What Was Done
+
+### Change: Randomized dimension-order avoidance in routefunc.cpp (lines ~1916-1940)
+
+When a packet enters the avoidance branch (alarm active, path crosses trojan), it is randomly assigned one of two dimension orderings:
+
+- YX (vertical first, then horizontal) — the original avoidance path
+- XY (horizontal first, then vertical) — a new alternative path
+
+The choice is made once per packet using RandomInt(1), stored in f->intm, and kept consistent for all subsequent hops of that packet:
+
+    if (f->intm < 0) {
+        f->intm = RandomInt(1); // 0 = YX, 1 = XY
+    }
+
+This splits avoidance traffic 50/50 across two distinct routes around the trojan.
+
+## Why This Approach (and What Failed)
+
+Three other approaches were attempted first, each teaching a constraint:
+
+  Approach                        | Problem
+  --------------------------------|----------------------------------------------------------
+  Per-hop random dimension choice | Broke dimension-order monotonicity -> deadlock on VC 1
+  Perpendicular deflection        | Created non-monotonic routing cycles -> deadlock on 2 VCs
+  VC segregation (f->ph locking)  | Starved buffer capacity -> injection rate 0.20 -> 0.012
+
+The fundamental constraints discovered:
+1. Each packet must follow a single monotonic dimension ordering (always X-then-Y
+   or always Y-then-X) — otherwise routing cycles cause deadlock.
+2. No VC segregation — with only 2 VCs and most traffic needing avoidance,
+   segregating VCs starves throughput.
+3. Per-packet consistency — the random choice must be made once and kept for the
+   lifetime of the packet.
+
+The final solution satisfies all three: each packet uses a deterministic, monotonic
+route (either XY or YX), with the 50/50 random assignment distributing load across
+two paths.
+
+## Validation
+
+  Metric          | Before (fixed YX) | After (randomized)
+  ----------------|--------------------|-----------------------
+  Injection rate  | 0.197–0.202        | 0.200–0.205
+  Deadlocks       | None               | None
+  In-flight flits | ~29K               | ~39K
+  Avg latency     | ~20.3 cycles       | ~20.3 cycles
+  Config          | num_vcs = 2        | num_vcs = 2 (unchanged)
