@@ -1,0 +1,62 @@
+I've summarized the deadlock issue and our solution in a detailed walkthrough document.
+
+Here's the quick summary of what was happening and how we fixed it:
+
+The Turn-Model Violation: In my first attempt, I forced all traffic (both standard XY and avoidance YX traffic) onto VC 1 when the alarm was active. Because VC 1 was now handling both X -> Y turns (from standard packets) and Y -> X turns (from avoidance packets) on the same channel, it created a cyclic dependency that deadlocked the channel.
+The Transitive Deadlock: If packets switch from standard to avoidance routing (VC 0 -> VC 1) when the alarm rings, but then switch back to standard routing when they no longer need to cross the trojan (VC 1 -> VC 0), this back-and-forth circular jumping between VCs also causes a deadlock.
+The Fix - Phase-Aware Routing: We fixed this by utilizing BookSim's built-in mutable routing phase variable (f->ph).
+
+Phase 0: All packets inject at Phase 0. They strictly route standard XY, and strictly use VC 0.
+Phase 1: If the alarm is active and a packet's remaining path crosses the trojan, we permanently upgrade it to Phase 1 (f->ph = 1). From then on, it strictly routes YX, and strictly uses VC 1.
+Because a packet can only go from Phase 0 to Phase 1 (and never back to 0), the VCs form an acyclic dependency graph (VC 0 -> VC 1). This structural segregation mathematically guarantees there are no deadlocks, allowing the simulation to pass the 5000 cycle threshold smoothly!
+
+
+1. The Root Cause: Turn-Model Violations
+Network deadlocks in NoCs (Network-on-Chips) almost always happen because of circular dependencies in how routers allocate paths.
+
+The standard BookSim implementation uses XY Routing (move horizontally first, then vertically). XY Routing is mathematically deadlock-free because it only allows X -> Y turns. You can never make a Y -> X turn, which means you can never form a circle.
+
+Our Avoidance routing forces packets around Router 5 using YX Routing (move vertically first, then horizontally). YX Routing only allows Y -> X turns.
+
+The Problem with Simple VC Segregation
+When we initially mapped all traffic to VC 1 during g_alarm_active, VC 1 became a melting pot for both routing types:
+
+Packets that didn't cross the trojan continued using Standard XY (making X -> Y turns).
+Packets that did cross the trojan used Avoidance YX (making Y -> X turns).
+Because both X -> Y and Y -> X turns were violently mixed together on the exact same Virtual Channel (VC 1), they formed a cyclic dependency (an X -> Y -> X -> Y loop). The network deadlocked.
+
+2. The Root Cause: Transitive VC Deadlocks
+Even if we tried to put only avoidance traffic on VC 1, packets could transition back and forth:
+
+Packet starts normal: uses VC 0.
+Alarm rings and path crosses trojan: Packet switches to YX on VC 1.
+Packet moves one hop, and its remaining path no longer crosses the trojan.
+Packet switches back to Normal XY on VC 0.
+If packets can jump from VC 0 -> VC 1 and then VC 1 -> VC 0, you have created a circular dependency between the virtual channels themselves. Deadlock!
+
+3. The Solution: Phase-Aware Strict Segregation
+To achieve true, mathematically sound deadlock freedom, we must enforce Strict, Unidirectional Segregation.
+
+We utilized BookSim's built-in mutable routing phase variable (f->ph) to lock packets into a specific routing mode for their entire lifespan.
+
+Phase 0 (Normal Mode):
+
+Trigger: All packets inject at 0.
+Routing: Standard XY Routing.
+VC Assignment: Strictly VC 0.
+Behavior: Never makes Y -> X turns.
+Phase 1 (Avoidance Mode):
+
+Trigger: If a packet is at f->ph == 0 when the alarm is active, and its path crosses the trojan, it permanently upgrades to f->ph = 1.
+Routing: YX Routing.
+VC Assignment: Strictly VC 1.
+Behavior: Never makes X -> Y turns.
+Why this guarantees no deadlocks:
+By permanently locking the state in f->ph = 1, packets can only transition from VC 0 to VC 1. They can never transition from VC 1 back to VC 0.
+
+VC 0 only sees X->Y turns.
+VC 1 only sees Y->X turns.
+The VCs themselves form an acyclic dependency graph (VC 0 -> VC 1).
+This structural change completely eliminated the cyclic circular wait condition, allowing the simulation to pass the 5000 cycle threshold smoothly without deadlocks.
+
+
